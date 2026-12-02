@@ -52,8 +52,7 @@ class ZteProvisioningScriptBuilder
         $lines[] = "description {$description}";
 
         $lines[] = "tcont 1 name 1 profile {$tcontProfile}";
-        $lines[] = 'gemport 1 name 1 tcont 1';
-        $lines[] = 'encrypt 1 enable downstream';
+        $lines[] = 'gemport 1 name 1 tcont 1 dir both';
         if ($isBridge) {
             $lines[] = 'switchport mode hybrid vport 1';
         }
@@ -63,6 +62,7 @@ class ZteProvisioningScriptBuilder
 
         $lines[] = "pon-onu-mng {$onuIface}";
         $lines[] = $this->serviceLine($serviceName, $serviceMode, $vlan, $isBridge);
+        $lines[] = "vlan port veip_1 mode hybrid def-vlan {$vlan}";
         $lines = array_merge($lines, $this->tr069Lines($data));
         if (! $isBridge) {
             $lines[] = $wanLine;
