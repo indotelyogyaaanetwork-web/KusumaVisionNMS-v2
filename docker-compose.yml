@@ -21,11 +21,8 @@ services:
         condition: service_healthy
     ports:
       - "${APP_PORT:-8080}:80"
-    # env_file membawa nilai tunable user (APP_URL, DB_*, ACS_*, ADMIN_*).
     env_file:
       - .env
-    # environment menyetel config infrastruktur tetap (nama service jaringan compose,
-    # driver redis, poller go) — menimpa nilai apa pun dari env_file.
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
@@ -97,8 +94,9 @@ services:
       retries: 10
       start_period: 20s
 
+  # === Diubah: genieacs/genieacs:1.2.13 -> drumsergio/genieacs:1.2.13 ===
   genieacs-cwmp:
-    image: genieacs/genieacs:1.2.13
+    image: drumsergio/genieacs:1.2.13
     restart: unless-stopped
     command: ["genieacs-cwmp"]
     environment:
@@ -112,8 +110,9 @@ services:
     ports:
       - "${GENIEACS_CWMP_PORT:-7547}:7547"
 
+  # === Diubah ===
   genieacs-nbi:
-    image: genieacs/genieacs:1.2.13
+    image: drumsergio/genieacs:1.2.13
     restart: unless-stopped
     command: ["genieacs-nbi"]
     environment:
@@ -125,8 +124,9 @@ services:
       genieacs-fs:
         condition: service_started
 
+  # === Diubah ===
   genieacs-fs:
-    image: genieacs/genieacs:1.2.13
+    image: drumsergio/genieacs:1.2.13
     restart: unless-stopped
     command: ["genieacs-fs"]
     environment:
@@ -137,8 +137,9 @@ services:
       genieacs-db:
         condition: service_healthy
 
+  # === Diubah ===
   genieacs-ui:
-    image: genieacs/genieacs:1.2.13
+    image: drumsergio/genieacs:1.2.13
     restart: unless-stopped
     command: ["genieacs-ui"]
     environment:
