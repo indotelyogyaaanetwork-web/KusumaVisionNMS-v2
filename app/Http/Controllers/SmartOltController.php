@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ManagesOltOwnership;
+use App\Http\Requests\UpdateOltSystemNameRequest;
 use App\Jobs\CopyOnusToPortJob;
 use App\Jobs\Tr069BulkConfigJob;
 use App\Models\AcsSetting;
@@ -28,6 +29,7 @@ use App\Services\Telegram\TelegramNotifier;
 use App\Services\Zte\C600MgmtPoolService;
 use App\Services\Zte\Epon\ZteEponInventoryService;
 use App\Services\Zte\Epon\ZteEponProvisioningScriptBuilder;
+use App\Services\Zte\OltSystemNameService;
 use App\Services\Zte\OnuPreregisterService;
 use App\Services\Zte\OnuRegistrationService;
 use App\Services\Zte\UnconfiguredOnuDiscovery;
@@ -41,6 +43,7 @@ use App\Services\ZteRemoteOnuService;
 use App\Services\ZteTr069BulkService;
 use App\Support\AuditLogger;
 use App\Support\CliOutputSanitizer;
+use App\Support\OnuDiscoveryState;
 use App\Support\SmartOltSupport;
 use App\Support\ZteEpon;
 use Illuminate\Http\JsonResponse;
@@ -773,7 +776,7 @@ class SmartOltController extends Controller
             'service_style' => ['required', Rule::in(ZteEponProvisioningScriptBuilder::SERVICE_STYLES)],
             'onu_vlan_mode' => ['required', Rule::in(ZteEponProvisioningScriptBuilder::ONU_VLAN_MODES)],
             'onu_eth_port' => ['nullable', 'integer', 'between:1,4'],
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
         ]);
 
         // Slot/port wajib port EPON yang dikenal poll — skrip EPON ke slot GPON akan ditolak OLT
@@ -811,6 +814,19 @@ class SmartOltController extends Controller
         return redirect()
             ->route('smartolt.index')
             ->with('success', __('flash.olt_updated'));
+    }
+
+    public function updateSystemName(UpdateOltSystemNameRequest $request, SnmpOlt $olt, OltSystemNameService $service): RedirectResponse
+    {
+        $this->assertCapability($olt, 'supports_system_name_write');
+        $name = $request->validated('sys_name');
+        $changed = $service->update($olt, $name);
+
+        return redirect()
+            ->route('smartolt.detail', $olt)
+            ->with('success', $changed
+                ? __('zte.sys_name_updated', ['name' => $name])
+                : __('zte.sys_name_unchanged', ['name' => $name]));
     }
 
     public function destroy(Request $request, SnmpOlt $olt): RedirectResponse
@@ -1037,7 +1053,7 @@ class SmartOltController extends Controller
                 $onu['admin_state'] = $active ? 'active' : 'disabled';
 
                 return $onu;
-            });
+            }, clearDiscoveryAdminState: true);
 
             return redirect()
                 ->route('smartolt.port-onus', [$olt, $slot, $port])
@@ -2460,7 +2476,7 @@ class SmartOltController extends Controller
             // Kosong = konvensi `{id}$$nama$$` (ZteProvisioningScriptBuilder).
             'description' => self::ONU_DESCRIPTION_RULES,
             // ODP opsional — dikaitkan setelah CLI sukses (lihat storeOnu()).
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'onu_type')],
             'tcont_profile' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'tcont')],
             'vlan' => ['required', 'integer', 'between:1,4094'],
@@ -2591,7 +2607,7 @@ class SmartOltController extends Controller
             'onu_id' => ['required', 'integer', 'between:1,4096'],
             'oid_index' => ['nullable', 'string', 'max:191'],
             'onu_type' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._-]+$/', $this->activeProfileRule($olt, 'onu_type')],
-            'odp_id' => ['nullable', 'integer', 'exists:odps,id'],
+            'odp_id' => ['nullable', 'integer', Rule::exists('ftth_nodes', 'id')->where('type', 'odp')],
             ...$this->reconfigureConfigRules(),
             // Hanya registrasi — Configure ONU tak menulis description terpisah.
             'config.description' => self::ONU_DESCRIPTION_RULES,
@@ -2843,7 +2859,10 @@ class SmartOltController extends Controller
      */
     private function serializePortOnusSnapshot(SnmpOlt $olt, int $slot, int $port): array
     {
-        $snapshot = data_get($olt->last_test_result ?? [], "port_onus.{$slot}_{$port}", []);
+        $inventory = $olt->last_test_result ?? [];
+        $snapshot = data_get($inventory, "port_onus.{$slot}_{$port}", []);
+        $cliAdminStates = data_get($inventory, 'unconfigured_onus.cli_admin_states', []);
+        $isEpon = ($snapshot['pon_type'] ?? null) === 'epon';
 
         return [
             'ok' => (bool) data_get($snapshot, 'ok', false),
@@ -2855,7 +2874,10 @@ class SmartOltController extends Controller
             // "bersih" (bukan sentinel/serial/interface eco) konsisten dengan ONU Monitoring, yang
             // sudah memakai fungsi yang sama lewat OnuInventoryService::normalize().
             'onus' => array_map(
-                fn (array $onu) => [...$onu, 'customer_name' => SmartOltSupport::customerNameFromOnu($onu)],
+                fn (array $onu): array => [
+                    ...OnuDiscoveryState::verifiedAdminState($onu, $slot, $port, $cliAdminStates, $isEpon),
+                    'customer_name' => SmartOltSupport::customerNameFromOnu($onu),
+                ],
                 data_get($snapshot, 'onus', []),
             ),
             'rx_power' => data_get($snapshot, 'rx_power', []),
@@ -2871,11 +2893,13 @@ class SmartOltController extends Controller
      */
     private function serializeUnconfiguredSnapshot(SnmpOlt $olt): array
     {
-        $snapshot = data_get($olt->last_test_result ?? [], 'unconfigured_onus', []);
+        $inventory = $olt->last_test_result ?? [];
+        $snapshot = $inventory['unconfigured_onus'] ?? [];
+        $onus = $snapshot['onus'] ?? [];
 
         return [
             'ok' => (bool) data_get($snapshot, 'ok', false),
-            'onus' => data_get($snapshot, 'onus', []),
+            'onus' => OnuDiscoveryState::withRegistrations($onus, $inventory['port_onus'] ?? [], $snapshot['cli_admin_states'] ?? []),
             'count' => data_get($snapshot, 'count', 0),
             'latency_ms' => data_get($snapshot, 'latency_ms'),
             'error' => data_get($snapshot, 'error'),
@@ -2980,7 +3004,7 @@ class SmartOltController extends Controller
     /**
      * @param  callable(array<string, mixed>): array<string, mixed>  $mutator
      */
-    private function mutateCachedOnu(SnmpOlt $olt, int $slot, int $port, int $onuId, callable $mutator): void
+    private function mutateCachedOnu(SnmpOlt $olt, int $slot, int $port, int $onuId, callable $mutator, bool $clearDiscoveryAdminState = false): void
     {
         $snapshot = $olt->last_test_result ?? [];
         $path = "port_onus.{$slot}_{$port}.onus";
@@ -2997,6 +3021,11 @@ class SmartOltController extends Controller
         }
 
         data_set($snapshot, $path, $onus);
+        if ($clearDiscoveryAdminState) {
+            // Hasil Refresh Discovery mendahului perubahan status yang baru diterapkan.
+            $interface = SmartOltSupport::onuInterfaceId($slot, $port, $onuId);
+            unset($snapshot['unconfigured_onus']['cli_admin_states'][$interface]);
+        }
 
         $olt->forceFill(['last_test_result' => $snapshot])->save();
     }

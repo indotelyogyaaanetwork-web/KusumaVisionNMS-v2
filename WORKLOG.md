@@ -1,5 +1,68 @@
 # Worklog
 
+## 2026-12-13 — Changed — APK NMS publik 1.9.0+30
+
+- APK umum menerima alamat HTTPS NMS pada layar awal. Ganti server dari
+  layar login dan buat sesi baru. Build khusus tetap dapat mengunci URL API.
+- Tambahkan lapisan dan inventaris FTTH di Android, termasuk port, core,
+  penelusuran jalur, titik sambung, dan catatan lapangan.
+- Satukan hasil discovery web dan API untuk filter registrasi, tautan posisi
+  Terdaftar · Disable, dan koreksi Admin berdasarkan SN serta posisi ONU.
+  Tambahkan edit sysName C300/C320 terverifikasi SNMP dan layar GenieACS
+  sesuai izin server.
+- Build web, 1.051 tes Laravel, Flutter Analyze, dan 32 tes Flutter lulus.
+
+## 2026-12-13 — Changed — Versi rilis publik 2.1.0
+
+- Selaraskan versi bawaan aplikasi dan badge README Indonesia dan Inggris
+  dengan tag `v2.1.0`. Pengaturan versi yang sudah tersimpan tetap dipakai.
+- Rilis ini mencakup inventaris dan pemetaan FTTH, filter registrasi ONU
+  Unconfigured, koreksi status Admin GPON, dan editor sysName ZTE C300/C320.
+
+## 2026-12-13 — Fixed — Registrasi ONU pada hasil discovery
+
+- Tambahkan filter Semua, Kandidat Baru, dan Sudah Terdaftar di halaman
+  Unconfigured global dan per OLT. Tampilkan lencana Terdaftar · Disable
+  beserta tautan ke port registrasi dan ONU ID.
+- Pada C300/C320, cocokkan SN dan status admin GPON lewat satu sesi Telnet
+  saat Refresh Discovery. Pakai hasil tersebut di kolom Admin untuk ONU
+  offline yang masih cocok SN dan posisinya. Perubahan status lewat NMS
+  menghapus hasil verifikasi lama untuk posisi itu.
+- Paket operasional lulus 1.050 tes Laravel dan 91 tes Vitest. Build, Pint,
+  cache rute, kunci ID/EN, dan audit UI lulus. Metrik audit UI setara baseline
+  dan tidak ada pelanggaran pada berkas yang berubah. Chromium menguji
+  filter, tautan port, kolom Admin, dan editor sysName dengan perangkat
+  simulasi pada desktop gelap Indonesia dan ponsel terang Inggris.
+
+## 2026-12-13 — Created — Edit sysName ZTE C300/C320 dari Ringkasan OLT
+
+- Staf pusat dan mitra pemilik OLT dapat mengubah `sysName` dari panel System
+  Info. NMS memeriksa target dan model, menjalankan perubahan lewat Telnet, lalu
+  membaca ulang namanya lewat SNMP sebelum memperbarui Ringkasan.
+- Catat hasilnya di log audit dan gunakan alur Simpan Config atau auto-save
+  untuk mempertahankan nama setelah reboot. Nama inventaris tetap di form OLT.
+- Uji terfokus mencakup izin partner, pembatasan alamat, validasi nama, dan
+  verifikasi dengan simulasi OLT. Chromium memeriksa editor pada desktop dan
+  ponsel dalam bahasa Indonesia dan Inggris.
+
+## 2026-12-13 — Created — Mapping dan inventaris FTTH
+
+- Tambahkan inventaris OTB/ODC/ODP, port dan topologi perangkat, serta catatan
+  lapangan dengan foto. Peta menampilkan perangkat, catatan, jalur, kabel dan
+  titik sambung dengan saringan tipe objek dan OLT.
+- Tambahkan daftar kabel, penanda core berwarna TIA-598, splice closure,
+  penelusuran jalur, serta pratinjau impor dan ekspor KML/KMZ. API publik
+  menyediakan inventaris dan catatan dengan cakupan yang sama seperti web.
+- Migrasi mempertahankan ID ODP dan tautan ONU. Perubahan skema diuji saat
+  upgrade dari versi sebelumnya dan saat rollback di SQLite dan PostgreSQL.
+  Instalasi lama perlu menjalankan migrasi paket saat memperbarui aplikasi.
+- 1.039 tes Laravel dan 91 tes Vitest lulus. Chromium memeriksa halaman FTTH,
+  pratinjau dan penerapan impor, serta ekspor peta di desktop gelap Indonesia
+  1366 px dan ponsel terang Inggris 360 px. Pint, build, rute, dan i18n lulus.
+- Audit UI menemukan nol pelanggaran keras pada berkas yang berubah. Setelah
+  penambahan halaman, selisih metrik keseluruhan adalah -3 ukuran huruf arbitrer,
+  +67 tombol mentah, +8 backdrop blur, dan +2 berkas di atas 1.000 baris.
+
 ## 2026-11-26 — Fixed: HA7302 tampil 2 port PON, label uplink `GE`/`GigabitEthernet`, kredit & panduan kontribusi
 
 - **Fixed — HA7302 hanya tampil 1 port:** firmware HA7302 punya 2 PON fisik tetapi IF-MIB tidak memuat
