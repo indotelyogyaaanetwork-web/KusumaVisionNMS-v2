@@ -1,9 +1,8 @@
 # 18 — Docker Appliance
 
-Kemasan Docker membungkus **seluruh stack** KusumaVision NMS menjadi container sehingga bisa dipasang
-lengkap di satu PC (Windows/Linux/macOS) — mirip cara NetNumen dipasang — dan mudah dibagikan ke banyak
-lokasi. **Tidak ada perubahan kode aplikasi**; ini murni lapisan kemasan yang paritas fungsional dengan
-`install.sh` (lihat [04 — Instalasi & Deploy](04-instalasi-deploy.md)).
+Kemasan Docker membungkus **seluruh stack** KusumaVision NMS dan GenieACS menjadi container sehingga
+bisa dipasang lengkap di satu PC (Windows/Linux/macOS) — mirip cara NetNumen dipasang — dan mudah
+dibagikan ke banyak lokasi. `install.sh` tetap memasang NMS saja; GenieACS tersedia di jalur Docker.
 
 Panduan operator (langkah pasang, backup, distribusi): [`docs/DOCKER.md`](../DOCKER.md).
 
@@ -14,18 +13,18 @@ Panduan operator (langkah pasang, backup, distribusi): [`docs/DOCKER.md`](../DOC
 | File | Peran |
 |------|-------|
 | `Dockerfile` | Image multi-stage: (0) `composer:2` hanya mengunduh `vendor/tightenco/ziggy` (di-import `app.js`, sedangkan `vendor/` di-`.dockerignore`), (1) `node:22` build Vite → `public/build`, (2) `golang:1.27` build `bin/kv-snmp-poller` (`CGO_ENABLED=0 -mod=mod`), (3) `php:8.3-fpm` runtime + nginx + supervisor + composer install. Semua berkas config & `entrypoint.sh` dinormalkan CRLF→LF saat build. |
-| `docker-compose.yml` | 3 service: `app`, `db` (postgres:16), `redis` (redis:7) + volume & healthcheck. |
+| `docker-compose.yml` | 8 service: `app`, `db` (postgres:16), `redis` (redis:7), empat proses GenieACS (cwmp/nbi/fs/ui), dan MongoDB + volume & healthcheck. |
 | `.dockerignore` | Kecualikan artefak yang dibangun ulang (vendor/node_modules/bin/public/build), rahasia (`.env`, `.env.*`), data runtime, test, dokumentasi (`docs/`, `*.md`), dan skrip host (`install.sh`, `scripts/`). `.env.example` sengaja **tidak** dikecualikan (dibutuhkan saat build). |
 | `docker/nginx.conf` | Server block (root `public/`, `/telnet-ws` → 127.0.0.1:6002, fastcgi → 127.0.0.1:9000) — adaptasi dari blok nginx `install.sh`. |
 | `docker/php.ini` | Override produksi (`expose_php Off`, memory 512M, upload/post 20M — cukup untuk foto ODP 12 MB, opcache on tanpa validasi timestamp). |
 | `docker/supervisord.conf` | Program di container `app`: php-fpm, nginx, `queue:work redis --tries=1 --max-time=3600`, `schedule:work`, `telnet:proxy`. Semua log → stdout. |
 | `docker/entrypoint.sh` | First-run/boot: storage skeleton, tunggu DB, APP_KEY persist, migrate, admin opsional, `optimize`, lalu `exec supervisord`. |
-| `.env.docker.example` | Template `.env` **host-side** (dibaca compose, bukan `.env` Laravel): `APP_PORT`, `APP_URL`, `APP_KEY`, `DB_*`, `ACS_*`, `ADMIN_*`, plus contoh `TRUSTED_PROXIES`/`SESSION_SECURE_COOKIE` (dikomentari) untuk HTTPS lewat reverse proxy di host. |
-| `start.bat`/`stop.bat`/`update.bat`, `start.sh` | Launcher 1-klik. |
+| `.env.docker.example` | Template `.env` **host-side** (dibaca compose, bukan `.env` Laravel): konfigurasi app/DB, ACS, GenieACS port/UI/JWT secret, admin, dan opsi reverse proxy. |
+| `start.bat`/`stop.bat`/`update.bat`, `start.sh`, `scripts/ensure-genieacs-docker-secret.ps1` | Launcher 1-klik; membuat secret UI GenieACS acak bila belum ada. |
 
 ---
 
-## Arsitektur (3 container)
+## Arsitektur (8 container)
 
 ```
                  ┌─────────────────────────── container: app ───────────────────────────┐
@@ -34,24 +33,31 @@ Panduan operator (langkah pasang, backup, distribusi): [`docs/DOCKER.md`](../DOC
                  │  supervisor menjaga: php-fpm · nginx · queue:work · schedule:work ·    │
                  │                       telnet:proxy                                     │
                  │  bin/kv-snmp-poller (Go, dipanggil PollOltJob)                         │
-                 └───────────────┬───────────────────────────────┬────────────────────────┘
-                                 │ pgsql (db:5432)                │ redis (redis:6379)
-                        ┌────────▼────────┐             ┌─────────▼─────────┐
-                        │ container: db   │             │ container: redis  │
-                        │ postgres:16     │             │ redis:7           │
-                        │ volume pgdata   │             │ volume redisdata  │
-                        └─────────────────┘             └───────────────────┘
-        volume app_storage → /var/www/html/storage (upload, log, APP_KEY)
+                 └──────────────────┬─────────────────┬─────────────────────┘
+                     pgsql db:5432  │                 │ redis:6379
+                 ┌──────────────────▼───┐    ┌────────▼──────────┐
+                 │ db: postgres:16      │    │ redis:7            │
+                 └──────────────────────┘    └───────────────────┘
+     app ──NBI internal── genieacs-nbi ─────┬── genieacs-db (MongoDB)
+     ONU ──CWMP TCP 7547── genieacs-cwmp    ├── genieacs-fs (internal :7567)
+     localhost:3000 ────── genieacs-ui      └── all GenieACS services
+     volumes: pgdata, redisdata, app_storage, genieacsdata, genieacsfs
 ```
 
-- **app all-in-one** dipilih (nginx+php-fpm+3 daemon dalam satu container via supervisor) agar hanya
-  **satu port** yang di-publish — paling ramah sebagai "appliance". DB & Redis tetap container official
-  terpisah supaya data & versinya bersih.
+- **app all-in-one** dipilih (nginx+php-fpm+3 daemon dalam satu container via supervisor) agar NMS
+  hanya memerlukan **satu port web**. DB, Redis, dan GenieACS tetap container resmi terpisah; hanya
+  CWMP serta UI GenieACS localhost-only yang dipublish selain web.
 - Daemon = **sama persis** dengan supervisor di `install.sh` (`kusumavision-worker`/`-scheduler`/
   `-telnet-proxy`). nginx mem-proxy `/telnet-ws` ke daemon telnet di container yang sama, jadi
   `TELNET_PROXY_WS_URL=/telnet-ws` bekerja identik.
 - **SNMP poller Go** — biner di-build di stage `golang` (CGO_ENABLED=0, statis) lalu di-COPY;
   `SNMP_POLLER_DRIVER=go` diset di compose → jalur poll sama seperti produksi.
+- **GenieACS** — empat proses terpisah dari image resmi `genieacs/genieacs:1.2.13` memakai
+  database MongoDB persisten. Compose mengisi default NBI `http://genieacs-nbi:7557` di NMS, jadi
+  tab GenieACS siap dipakai tanpa server ACS eksternal. CWMP 7547 dipublikasikan untuk ONU; UI
+  hanya bind ke `127.0.0.1:3000`; NBI, file server, dan MongoDB tetap internal.
+- **Secret UI GenieACS** — launcher membuat `GENIEACS_UI_JWT_SECRET` acak bila kosong. Compose
+  manual mewajibkan secret di `.env`; jangan memakai nilai yang sama pada instalasi lain.
 
 ---
 
@@ -59,7 +65,7 @@ Panduan operator (langkah pasang, backup, distribusi): [`docs/DOCKER.md`](../DOC
 
 - Runtime **tidak** memakai file `.env` Laravel; config datang dari **environment** yang disuntik compose:
   - `env_file: .env` → nilai tunable user (APP_URL, DB_*, ACS_*, ADMIN_*).
-  - blok `environment:` → infrastruktur tetap (host jaringan `db`/`redis`, `REDIS_CLIENT=phpredis`,
+  - blok `environment:` → infrastruktur tetap (host jaringan `db`/`redis`/`genieacs-nbi`, `REDIS_CLIENT=phpredis`,
     driver redis untuk session/queue/cache, `SESSION_ENCRYPT=true`, `SNMP_POLLER_DRIVER=go`, telnet proxy,
     `APP_LOCALE=id`) — menimpa nilai yang sama dari `.env`, jadi bahasa bawaan aplikasi di Docker selalu
     Indonesia (pengguna tetap bisa berganti bahasa di aplikasi).
@@ -106,12 +112,12 @@ sekaligus upgrade.
 
 ```bash
 docker compose up -d --build
-docker compose ps                                   # app/db/redis healthy
+docker compose ps                                   # app/db/redis + GenieACS services
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/        # 200
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/dashboard   # 302 → /login
 docker compose exec app php artisan migrate:status  # migrasi di Postgres container
 docker compose exec app bin/kv-snmp-poller --host 127.0.0.1 --timeout 1s --retries 0  # emit JSON
-docker compose down && docker compose up -d         # data & login tetap ada (volume persist)
+docker compose down && docker compose up -d         # data, ACS & login tetap ada (volume persist)
 ```
 
 Relasi ke `install.sh`: keduanya memasang stack identik. Perbedaan hanya **wadah** — Docker mengisolasi

@@ -24,7 +24,7 @@ log() { printf '\033[1;34m[entrypoint]\033[0m %s\n' "$*"; }
 #    karena harus identik dengan yang dipakai container "db" (postgres).
 # ---------------------------------------------------------------------------
 for _v in APP_KEY APP_NAME APP_URL APP_LOCALE \
-          ACS_URL ACS_USERNAME ACS_PASSWORD \
+          ACS_URL ACS_USERNAME ACS_PASSWORD GENIEACS_NBI_HOST \
           ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD; do
   eval "_cur=\${$_v-}"
   case "$_cur" in

@@ -43,6 +43,14 @@ return [
         'password' => env('ACS_PASSWORD', ''),
     ],
 
+    // Docker appliance menjalankan GenieACS di jaringan Compose yang sama.
+    // Instalasi non-Docker membiarkannya kosong dan tetap dapat mengatur NBI
+    // melalui Pengaturan seperti biasa.
+    'genieacs' => [
+        'nbi_host' => env('GENIEACS_NBI_HOST', ''),
+        'nbi_port' => (int) env('GENIEACS_NBI_PORT', 7557),
+    ],
+
     // Firebase Cloud Messaging — push alarm ke aplikasi Android. Dormant sampai
     // service-account JSON di-drop ke path ini (fitur tetap aman tanpa kredensial).
     'fcm' => [

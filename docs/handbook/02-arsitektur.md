@@ -253,9 +253,10 @@ Catatan: hapus ODP **tidak** tercatat di `audit_logs`.
 
 ## Integrasi GenieACS / TR-069 (opsional)
 
-- NMS **tidak** menjalankan GenieACS; ia memakai server GenieACS yang sudah ada dan membaca **NBI**
-  (port 7557) yang alamatnya diisi admin di Pengaturan → tab ACS / TR069 (`genieacs_credentials`).
-  ONU tetap berbicara CWMP (7547) langsung ke ACS.
+- Docker Compose menjalankan GenieACS bersama MongoDB dan mengarahkan NMS ke NBI internal
+  (`genieacs-nbi:7557`). Instalasi non-Docker tetap dapat memakai server GenieACS yang sudah ada,
+  dengan host NBI diatur admin di Pengaturan → tab ACS / TR069 (`genieacs_credentials`). ONU
+  berbicara CWMP (7547) langsung ke ACS.
 - **NBI GenieACS tanpa autentikasi** dan bisa mengedit *provision script* — jangan pernah dibuka ke
   internet atau di-proxy ke browser; jangkau lewat jaringan privat/VPN/reverse proxy berautentikasi.
 - Hasil pencocokan (serial persis, MAC ±1, atau semat manual) disimpan di `genieacs_device_map`;

@@ -1,5 +1,17 @@
 # Worklog
 
+## 2026-12-18 — Changed — GenieACS berjalan satu stack dengan NMS di Docker
+
+- Bundel GenieACS CWMP, NBI, file server, UI, dan MongoDB ke Docker Compose dengan
+  volume persisten. CWMP tersedia untuk ONU; UI hanya bind ke localhost; NBI,
+  file server, dan MongoDB tetap internal.
+- Isi default NBI internal otomatis pada pengaturan GenieACS NMS saat belum ada
+  host tersimpan. Launcher Windows/Linux membuat JWT secret UI acak.
+- Perbarui panduan Docker, arsitektur, GenieACS, README ID/EN, dan test fallback.
+- 10 tes pengaturan GenieACS lulus (40 assertion); build frontend, pemeriksaan YAML,
+  syntax PHP/shell, dan `git diff --check` lulus. Runtime Compose belum diuji karena
+  Docker Compose plugin tidak tersedia di lingkungan ini.
+
 ## 2026-12-13 — Changed — APK NMS publik 1.9.0+30
 
 - APK umum menerima alamat HTTPS NMS pada layar awal. Ganti server dari

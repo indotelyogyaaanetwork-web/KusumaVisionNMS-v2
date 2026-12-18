@@ -61,7 +61,14 @@ class GenieacsCredential extends Model
      */
     public static function instance(): self
     {
-        return static::query()->firstOrNew([]);
+        $setting = static::query()->firstOrNew([]);
+
+        if (blank($setting->host) && filled(config('services.genieacs.nbi_host'))) {
+            $setting->host = config('services.genieacs.nbi_host');
+            $setting->port = (int) config('services.genieacs.nbi_port', 7557);
+        }
+
+        return $setting;
     }
 
     /**

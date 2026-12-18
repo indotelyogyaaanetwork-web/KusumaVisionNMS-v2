@@ -47,6 +47,20 @@ class SettingsGenieacsTest extends TestCase
         $this->assertSame('rahasia-nbi', $setting->password);
     }
 
+    public function test_compose_nbi_default_is_used_when_no_setting_exists(): void
+    {
+        config([
+            'services.genieacs.nbi_host' => 'http://genieacs-nbi',
+            'services.genieacs.nbi_port' => 7557,
+        ]);
+
+        $setting = GenieacsCredential::instance();
+
+        $this->assertFalse($setting->exists);
+        $this->assertSame('http://genieacs-nbi', $setting->host);
+        $this->assertSame(7557, $setting->port);
+    }
+
     public function test_blank_password_keeps_the_stored_one(): void
     {
         $admin = User::factory()->admin()->create();

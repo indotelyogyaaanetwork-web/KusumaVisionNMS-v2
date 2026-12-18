@@ -72,9 +72,10 @@ Lisensi open-source MIT (lihat `LICENSE`). Autentikasi memakai login lokal **Lar
 - **Users & RBAC** — admin/operator/partner/demo, audit logs, pengaturan umum, alarm, Telegram,
   notifikasi mobile, token API.
 - **Browser Telnet** — terminal xterm.js ke OLT via WebSocket proxy.
-- **GenieACS / TR-069 (opsional)** — tautkan ONU ke device TR-069 di server GenieACS yang sudah ada
-  (serial / MAC ±1 / semat manual), lencana ter-ACS di tabel ONU, panel perangkat terhubung, ubah SSID
-  & kata sandi WiFi. Diatur admin di Pengaturan → tab ACS / TR069. Lihat [20](20-genieacs-tr069.md).
+- **GenieACS / TR-069 (opsional)** — Docker Compose menjalankan GenieACS dan MongoDB satu stack
+  dengan NMS; instalasi non-Docker dapat memakai server yang sudah ada. Tautkan ONU ke device
+  TR-069 (serial / MAC ±1 / semat manual), tampilkan lencana ACS, panel perangkat terhubung, ubah
+  SSID & kata sandi WiFi. Lihat [20](20-genieacs-tr069.md).
 - **REST API v1 + aplikasi Android** — lihat `docs/API.md` & `mobile/`.
 
 ## Scope nyata vs PRD (PENTING)

@@ -39,9 +39,9 @@ alarm, laporan, pengguna & hak akses, pengaturan, aplikasi Android, praktik aman
   *Building the Android APK from scratch.*
 - [LOCAL_PRODUCTION_HARDENING.md](LOCAL_PRODUCTION_HARDENING.md) — contoh hardening nginx, PHP-FPM, SSH, UFW.
   *Server hardening baseline (May 2026, with an update note).*
-- [handbook/20-genieacs-tr069.md §1](handbook/20-genieacs-tr069.md#1-topologi--peringatan-keamanan) — menghubungkan
-  NMS ke server GenieACS yang sudah ada (opsional); NBI port 7557 **jangan** dibuka ke internet.
-  *Connecting an existing GenieACS (optional); never expose its NBI.*
+- [handbook/20-genieacs-tr069.md §1](handbook/20-genieacs-tr069.md#1-topologi--peringatan-keamanan) — GenieACS di Docker
+  atau menghubungkan server yang sudah ada; NBI port 7557 **jangan** dibuka ke internet.
+  *Bundled GenieACS in Docker or connect an existing server; never expose its NBI.*
 - [DEMO_DEPLOYMENT.md](DEMO_DEPLOYMENT.md) — mode demo (data contoh, akun read-only).
   *Demo mode with sample data and read-only accounts.*
 - [INSTALLATION_STATUS.md](INSTALLATION_STATUS.md) — catatan historis instalasi pertama (Mei 2026).

@@ -1,10 +1,10 @@
-# KusumaVision NMS — stack "appliance" (install lengkap di 1 PC seperti NetNumen).
+# KusumaVision NMS + GenieACS — stack "appliance" (install lengkap di 1 PC).
 #
-#   cp .env.docker.example .env      # sekali, lalu edit password bila perlu
-#   docker compose up -d --build     # bangun & jalankan
+#   ./start.sh                      # membuat .env + secret UI GenieACS, lalu menjalankan stack
+#   docker compose up -d --build     # setelah secret GENIEACS_UI_JWT_SECRET diisi di .env
 #   buka  http://localhost:8080
 #
-# Data (DB, Redis, storage/upload/log) tersimpan di named volume → aman antar restart.
+# Data (DB, Redis, storage/upload/log, GenieACS & MongoDB) tersimpan di named volume.
 # Nilai yang bisa diubah user ada di file .env (host-side); lihat .env.docker.example.
 
 services:
@@ -43,6 +43,8 @@ services:
       REDIS_PORT: "6379"
       SNMP_POLLER_DRIVER: go
       SNMP_POLLER_BINARY: bin/kv-snmp-poller
+      GENIEACS_NBI_HOST: http://genieacs-nbi
+      GENIEACS_NBI_PORT: "7557"
       TELNET_PROXY_HOST: 127.0.0.1
       TELNET_PROXY_PORT: "6002"
       TELNET_PROXY_WS_URL: /telnet-ws
@@ -83,7 +85,77 @@ services:
       timeout: 5s
       retries: 10
 
+  genieacs-db:
+    image: mongo:7.0
+    restart: unless-stopped
+    volumes:
+      - genieacsdata:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok' | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  genieacs-cwmp:
+    image: genieacs/genieacs:1.2.13
+    restart: unless-stopped
+    command: ["genieacs-cwmp"]
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: mongodb://genieacs-db:27017/genieacs
+      GENIEACS_FS_URL: http://genieacs-fs:7567/
+    depends_on:
+      genieacs-db:
+        condition: service_healthy
+      genieacs-fs:
+        condition: service_started
+    ports:
+      - "${GENIEACS_CWMP_PORT:-7547}:7547"
+
+  genieacs-nbi:
+    image: genieacs/genieacs:1.2.13
+    restart: unless-stopped
+    command: ["genieacs-nbi"]
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: mongodb://genieacs-db:27017/genieacs
+      GENIEACS_FS_URL: http://genieacs-fs:7567/
+    depends_on:
+      genieacs-db:
+        condition: service_healthy
+      genieacs-fs:
+        condition: service_started
+
+  genieacs-fs:
+    image: genieacs/genieacs:1.2.13
+    restart: unless-stopped
+    command: ["genieacs-fs"]
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: mongodb://genieacs-db:27017/genieacs
+    volumes:
+      - genieacsfs:/opt/genieacs/ext
+    depends_on:
+      genieacs-db:
+        condition: service_healthy
+
+  genieacs-ui:
+    image: genieacs/genieacs:1.2.13
+    restart: unless-stopped
+    command: ["genieacs-ui"]
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: mongodb://genieacs-db:27017/genieacs
+      GENIEACS_FS_URL: http://genieacs-fs:7567/
+      GENIEACS_UI_JWT_SECRET: ${GENIEACS_UI_JWT_SECRET:?Set GENIEACS_UI_JWT_SECRET in .env}
+    depends_on:
+      genieacs-db:
+        condition: service_healthy
+      genieacs-fs:
+        condition: service_started
+    ports:
+      - "${GENIEACS_UI_BIND:-127.0.0.1}:${GENIEACS_UI_PORT:-3000}:3000"
+
 volumes:
   pgdata:
   redisdata:
   app_storage:
+  genieacsdata:
+  genieacsfs:

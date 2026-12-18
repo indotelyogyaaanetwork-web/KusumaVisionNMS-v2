@@ -10,10 +10,12 @@ yang tersambung ke WiFi-nya, dan tolong ganti nama/kata sandi WiFi-nya.*
 > dikenali dari **device id TR-069**. Modul ini pekerjaannya satu: menautkan keduanya, lalu
 > menyimpan hasilnya di tabel lokal supaya halaman ONU tidak pernah memanggil ACS saat dirender.
 
-> **Opsional.** NMS **tidak** memasang atau menjalankan GenieACS — modul ini memakai server
-> GenieACS yang sudah Anda punya. Selama alamat NBI belum diisi di Pengaturan, modul dorman:
-> kolom ACS menampilkan "Belum", `genieacs:match-onu` selesai tanpa galat, dan tidak ada panggilan
-> keluar.
+> **Opsional.** Pada pemasangan Docker Compose, GenieACS ikut berjalan dalam stack yang sama dan
+> NBI internal (`genieacs-nbi:7557`) sudah diisi sebagai default NMS. ONU tetap perlu diarahkan
+> ke alamat CWMP server ini yang dapat dijangkau dari jaringan ONU (`http://<IP-server>:7547/`).
+> Pemasangan non-Docker tetap dapat memakai server GenieACS yang sudah ada. Jika NBI tidak
+> dikonfigurasi, modul dorman: kolom ACS menampilkan "Belum", `genieacs:match-onu` selesai tanpa
+> galat, dan tidak ada panggilan keluar.
 
 > **Status:** diverifikasi terhadap kode edisi ini per **7 Okt 2026**.
 

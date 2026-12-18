@@ -2,8 +2,8 @@
 
 Panduan memasang KusumaVision NMS **lengkap di satu PC** (Windows / Linux / macOS) memakai Docker —
 mirip cara NetNumen dipasang di satu mesin. Seluruh komponen (web, database, cache, poller SNMP,
-worker, scheduler, telnet proxy) berjalan sebagai container; **data tersimpan permanen** dan aman
-antar restart. Cocok dibagikan ke banyak lokasi.
+worker, scheduler, telnet proxy, **GenieACS + MongoDB**) berjalan sebagai container; **data
+tersimpan permanen** dan aman antar restart. Cocok dibagikan ke banyak lokasi.
 
 > Ingin memasang langsung ke server Ubuntu tanpa Docker? Pakai `install.sh` (lihat
 > [INSTALL.md §4](INSTALL.md) & [handbook 04](handbook/04-instalasi-deploy.md)). Dokumen ini khusus jalur
@@ -18,8 +18,11 @@ antar restart. Cocok dibagikan ke banyak lokasi.
   - Linux: **Docker Engine** + plugin **compose** (`docker compose version` harus jalan).
 - Koneksi jaringan dari PC ke OLT (SNMP UDP/161 & telnet TCP/23). Container memakai jaringan PC
   (NAT) untuk menjangkau OLT — tidak perlu setelan khusus.
-- RAM minimal **4 GB** (± 2 GB bebas untuk container; build image pertama paling berat) — lihat
+- RAM minimal **4 GB** (± 2 GB bebas untuk container; **6 GB disarankan** saat GenieACS aktif; build image pertama paling berat) — lihat
   [INSTALL.md §2](INSTALL.md).
+- Agar ONU mengirim Inform ke GenieACS, izinkan koneksi dari jaringan ONU ke TCP port **7547**
+  pada PC/server ini. Jangan buka NBI (7557), file server (7567), MongoDB (27017), atau UI (3000)
+  ke internet.
 
 Cek: `docker --version` dan `docker compose version` menampilkan versi.
 
@@ -39,10 +42,19 @@ Dari folder proyek:
 **Manual (semua OS)**:
 ```bash
 cp .env.docker.example .env      # sekali; lalu edit DB_PASSWORD & admin (lihat §4)
+# Buat secret: openssl rand -hex 32; salin hasilnya ke GENIEACS_UI_JWT_SECRET di .env
 docker compose up -d --build     # build image + jalankan (pertama kali agak lama)
 ```
 
+Launcher membuat secret JWT GenieACS acak di `.env` saat pertama dijalankan. Compose manual
+mewajibkan secret itu diisi sebelum `docker compose up`.
+
 Setelah container sehat, buka **<http://localhost:8080>** (atau port sesuai `APP_PORT` di `.env`).
+GenieACS UI tersedia di **<http://localhost:3000>** secara lokal; ubah `GENIEACS_UI_PORT` bila port
+tersebut dipakai. UI default hanya bind ke loopback host. CWMP GenieACS dipublikasikan di port
+`GENIEACS_CWMP_PORT` (bawaan 7547) agar ONU dapat menjangkaunya.
+Jika database NMS sudah berisi host NBI GenieACS lama, host tersimpan itu tetap dipakai; ubah ke
+`http://genieacs-nbi` pada **Pengaturan → ACS / TR069** untuk memakai GenieACS lokal.
 
 Cek status:
 ```bash
@@ -98,6 +110,8 @@ Data hidup di **named volume** Docker (bukan di folder proyek), jadi aman walau 
 | `pgdata` | Database PostgreSQL |
 | `redisdata` | Cache / session / antrean job |
 | `app_storage` | Upload, log, `APP_KEY` |
+| `genieacsdata` | Database MongoDB GenieACS |
+| `genieacsfs` | Berkas GenieACS (mis. firmware) |
 
 **Backup database:**
 ```bash
@@ -117,6 +131,7 @@ docker compose down          # hentikan (data tetap aman)   — atau stop.bat
 docker compose up -d         # nyalakan lagi
 docker compose restart app   # restart hanya app (mis. setelah ubah .env)
 docker compose logs -f app   # pantau log
+docker compose logs -f genieacs-cwmp genieacs-nbi genieacs-ui
 ```
 
 Setelah mengubah `.env`, jalankan `docker compose up -d` (recreate app) agar env baru terpakai —
@@ -173,6 +188,9 @@ image sudah tersedia dan tidak diminta rebuild.)
 | Web tak kebuka, `app` restart terus | `docker compose logs app` — cek error migrasi/APP_KEY/DB. Pastikan `db` `healthy` dulu. |
 | `docker compose` tidak dikenal | Docker Desktop belum jalan / plugin compose belum ada. |
 | Lupa password admin | `docker compose exec app php artisan user:create ... --role=admin` buat admin baru, atau reset via tinker. |
+| ONU tidak terhubung ke ACS | Isi **Pengaturan → ACS / TR069** dengan `http://<IP-server-yang-dijangkau-ONU>:7547/`; `localhost` tidak menunjuk server dari sisi ONU. Pastikan TCP 7547 diizinkan dari jaringan ONU. |
+| NMS tidak bisa menjangkau GenieACS | Di Docker, NBI internal otomatis disetel ke `genieacs-nbi:7557`. Cek `docker compose ps` dan `docker compose logs genieacs-nbi genieacs-db`. |
+| Tidak bisa membuka GenieACS UI dari PC lain | UI sengaja bind ke `127.0.0.1`. Gunakan tunnel/reverse proxy berautentikasi, atau ubah `GENIEACS_UI_BIND` dan batasi akses lewat firewall. Jangan publikasikan NBI 7557. |
 | Terminal telnet browser: **"WebSocket error — cek daemon telnet:proxy"** | Sudah diperbaiki (URL WebSocket dulu kehilangan `APP_PORT`, mis. `ws://localhost/telnet-ws` padahal app di `:8080`). **Update image**: `git pull` lalu `docker compose up -d --build` (atau `update.bat`). Kalau masih: `docker compose logs app \| grep telnet-proxy` untuk memastikan daemon hidup, dan pastikan port telnet OLT (TCP/23) memang bisa dijangkau dari PC. |
 | Ganti PC tapi ingin bawa data | Backup (`pg_dump`) di §5, restore di PC baru. |
 | Ingin mulai bersih total | `docker compose down -v` (⚠️ **menghapus semua data volume**). |
